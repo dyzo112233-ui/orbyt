@@ -17,11 +17,18 @@ header b{font-size:20px;flex:1}
 #app{flex:1;display:flex;flex-direction:column;min-height:0}
 main{flex:1;overflow-y:auto;padding:12px 16px}
 input,select{width:100%;border:1px solid var(--ln);background:var(--card);color:var(--tx);border-radius:12px;padding:12px;font:inherit}
-.btn{border:0;border-radius:20px;padding:10px 16px;background:var(--in);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.btn{border:0;border-radius:20px;padding:10px 16px;background:var(--in);color:#fff;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
 .ghost{background:none;border:1px solid var(--ln);color:var(--tx)}
+.sm{padding:10px 12px}
 .row{display:flex;gap:12px;align-items:center;padding:12px;background:var(--card);border:1px solid var(--ln);border-radius:14px;margin-bottom:8px;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer}
 .av{width:40px;height:40px;border-radius:50%;background:var(--in);color:#fff;display:grid;place-items:center;font-weight:600}
 .post{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:12px;margin-bottom:8px}
+.acts{display:flex;gap:8px;margin-top:10px}
+.chip{border:1px solid var(--ln);background:none;color:var(--tx);border-radius:14px;padding:4px 12px;font:inherit;font-size:14px;cursor:pointer}
+.chip.on{background:var(--co);border-color:var(--co);color:#fff}
+.cms{margin-top:10px;border-top:1px solid var(--ln);padding-top:8px}
+.cmt{margin-bottom:6px;font-size:15px}
+form.cf{display:flex;gap:8px;margin-top:8px}
 .sub{color:var(--mu);font-size:13px}
 nav{display:flex;border-top:1px solid var(--ln);background:var(--card);padding-bottom:env(safe-area-inset-bottom,0px)}
 nav button{flex:1;padding:12px 0;background:none;border:0;color:var(--mu);font:inherit;cursor:pointer}
@@ -30,7 +37,9 @@ nav button.on{color:var(--in);font-weight:600;box-shadow:inset 0 2px 0 var(--in)
 #msgs{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
 .m{max-width:78%;padding:9px 13px;border-radius:16px;background:var(--card);border:1px solid var(--ln)}
 .m.me{align-self:flex-end;background:var(--in);color:#fff;border-color:var(--in)}
-form.bar{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--ln);background:var(--card)}
+form.bar{display:flex;gap:6px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--ln);background:var(--card)}
+form.bar input{flex:1;min-width:0}
+label.btn{display:inline-block}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:8px 16px;border-radius:16px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;max-width:90%}
 #toast.on{opacity:1}
 </style>
@@ -58,7 +67,11 @@ form.bar{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-
 <div id="thread" hidden>
 <header><button class="btn ghost" id="back">Back</button><b id="tn"></b></header>
 <div id="msgs"></div>
-<form class="bar" id="f"><input id="i" placeholder="Message" autocomplete="off"><button class="btn">Send</button></form>
+<form class="bar" id="f">
+<label class="btn ghost sm" for="fi">Photo</label><input id="fi" type="file" accept="image/*" hidden>
+<button type="button" class="btn ghost sm" id="mic">Mic</button>
+<input id="i" placeholder="Message" autocomplete="off"><button class="btn sm">Send</button>
+</form>
 </div>
 <div id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/dist/umd/supabase.js"></script>
@@ -67,7 +80,8 @@ const URL_="https://zckqbzlvuchdhwwsslef.supabase.co", KEY="sb_publishable_fgjMl
 const sb=supabase.createClient(URL_,KEY);
 const $=s=>document.querySelector(s);
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-let me=null,peer=null,users=[],chan=null;
+let me=null,peer=null,users=[],chan=null,rec=null,chunks=[];
+const open=new Set();
 function toast(t){const e=$("#toast");e.textContent=t;e.className="on";setTimeout(()=>e.className="",2500)}
 async function auth(mode){
   const u=$("#u").value.trim().toLowerCase(),p=$("#p").value;
@@ -104,7 +118,13 @@ function drawUsers(){
   const l=users.filter(u=>u.username.includes(q));
   $("#users").innerHTML=l.length?l.map(u=>'<button class="row" data-id="'+u.id+'"><div class="av">'+esc(u.username[0].toUpperCase())+'</div><div>@'+esc(u.username)+'</div></button>').join(""):'<p class="sub">No people yet. Ask a friend to create an account.</p>';
 }
-function bubble(m){const d=document.createElement("div");d.className="m"+(m.sender==me.id?" me":"");d.textContent=m.body;$("#msgs").appendChild(d);$("#msgs").scrollTop=1e9}
+function bubble(m){
+  const d=document.createElement("div");d.className="m"+(m.sender==me.id?" me":"");
+  if(m.media_url&&m.media_type=="image"){const i=document.createElement("img");i.src=m.media_url;i.style.cssText="max-width:100%;border-radius:10px;display:block";d.appendChild(i)}
+  else if(m.media_url&&m.media_type=="audio"){const a=document.createElement("audio");a.src=m.media_url;a.controls=true;a.style.maxWidth="100%";d.appendChild(a)}
+  else d.textContent=m.body;
+  $("#msgs").appendChild(d);$("#msgs").scrollTop=1e9;
+}
 async function openChat(u){
   peer=u;$("#tn").textContent="@"+u.username;$("#msgs").innerHTML="";$("#thread").hidden=false;
   const {data,error}=await sb.from("messages").select("*")
@@ -120,10 +140,33 @@ function listen(){
     else{const s=users.find(x=>x.id==p.new.sender);toast("New message"+(s?" from @"+s.username:""))}
   }).subscribe();
 }
-async function loadPosts(){
-  const {data,error}=await sb.from("posts").select("*, profiles(username)").eq("community",$("#cm").value).order("created_at",{ascending:false}).limit(50);
+async function sendMedia(blob,type,ext){
+  if(!peer)return;
+  toast("Sending...");
+  const path=me.id+"/"+Date.now()+"."+ext;
+  const up=await sb.storage.from("media").upload(path,blob,{contentType:blob.type||undefined});
+  if(up.error)return toast(up.error.message);
+  const url=sb.storage.from("media").getPublicUrl(path).data.publicUrl;
+  const {data,error}=await sb.from("messages").insert({sender:me.id,receiver:peer.id,body:"",media_url:url,media_type:type}).select().single();
   if(error)return toast(error.message);
-  $("#posts").innerHTML=data.length?data.map(p=>'<div class="post"><div class="sub">@'+esc(p.profiles?p.profiles.username:"?")+'</div>'+esc(p.body)+'</div>').join(""):'<p class="sub">No posts yet. Write the first one.</p>';
+  bubble(data);
+}
+async function loadPosts(){
+  const {data,error}=await sb.from("posts").select("*, profiles(username), likes(user_id), comments(id)").eq("community",$("#cm").value).order("created_at",{ascending:false}).limit(50);
+  if(error)return toast(error.message);
+  const cm={};
+  for(const id of open){
+    if(data.some(p=>String(p.id)==id)){
+      const r=await sb.from("comments").select("*, profiles(username)").eq("post_id",id).order("created_at");
+      cm[id]=r.data||[];
+    }
+  }
+  $("#posts").innerHTML=data.length?data.map(p=>{
+    const liked=p.likes.some(l=>l.user_id==me.id);
+    let h='<div class="post"><div class="sub">@'+esc(p.profiles?p.profiles.username:"?")+'</div>'+esc(p.body)+'<div class="acts"><button class="chip'+(liked?' on':'')+'" data-like="'+p.id+'" data-liked="'+(liked?1:0)+'">'+(liked?'Liked ':'Like ')+p.likes.length+'</button><button class="chip" data-cm="'+p.id+'">Comments '+p.comments.length+'</button></div>';
+    if(cm[p.id])h+='<div class="cms">'+cm[p.id].map(c=>'<div class="cmt"><span class="sub">@'+esc(c.profiles?c.profiles.username:"?")+'</span> '+esc(c.body)+'</div>').join("")+'<form class="cf" data-post="'+p.id+'"><input placeholder="Write a comment" autocomplete="off"><button class="btn sm">Send</button></form></div>';
+    return h+'</div>';
+  }).join(""):'<p class="sub">No posts yet. Write the first one.</p>';
 }
 $("#in").onclick=()=>auth("in");
 $("#up").onclick=()=>auth("up");
@@ -138,6 +181,27 @@ $("#f").onsubmit=async e=>{
   if(error)return toast(error.message);
   $("#i").value="";bubble(data);
 };
+$("#fi").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";
+  if(!f)return;
+  if(f.size>5*1024*1024)return toast("Photo is too big (max 5 MB).");
+  await sendMedia(f,"image",(f.type.split("/")[1]||"jpg").split("+")[0]);
+};
+$("#mic").onclick=async()=>{
+  if(rec){rec.stop();return}
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({audio:true});
+    rec=new MediaRecorder(st);chunks=[];
+    rec.ondataavailable=e=>chunks.push(e.data);
+    rec.onstop=()=>{
+      st.getTracks().forEach(t=>t.stop());
+      const type=(rec.mimeType||"audio/webm").split(";")[0];
+      rec=null;$("#mic").textContent="Mic";
+      sendMedia(new Blob(chunks,{type}),"audio",type.includes("mp4")?"m4a":"webm");
+    };
+    rec.start();$("#mic").textContent="Stop";
+  }catch(err){toast("Microphone is not allowed.")}
+};
 $("#pf").onsubmit=async e=>{
   e.preventDefault();const v=$("#pb").value.trim();
   if(!v)return;
@@ -145,6 +209,27 @@ $("#pf").onsubmit=async e=>{
   if(error)return toast(error.message);
   $("#pb").value="";loadPosts();
 };
+$("#posts").onclick=async e=>{
+  const l=e.target.closest("[data-like]");
+  if(l){
+    const id=l.dataset.like;
+    const r=l.dataset.liked=="1"?await sb.from("likes").delete().eq("post_id",id).eq("user_id",me.id):await sb.from("likes").insert({post_id:id,user_id:me.id});
+    if(r.error)return toast(r.error.message);
+    return loadPosts();
+  }
+  const c=e.target.closest("[data-cm]");
+  if(c){const id=c.dataset.cm;open.has(id)?open.delete(id):open.add(id);loadPosts()}
+};
+$("#posts").addEventListener("submit",async e=>{
+  const f=e.target.closest("form.cf");
+  if(!f)return;
+  e.preventDefault();
+  const v=f.querySelector("input").value.trim();
+  if(!v)return;
+  const {error}=await sb.from("comments").insert({post_id:f.dataset.post,author:me.id,body:v});
+  if(error)return toast(error.message);
+  loadPosts();
+});
 $("#cm").onchange=loadPosts;
 $("#nav").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
