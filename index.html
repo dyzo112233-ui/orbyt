@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Orbyt prototype</title>
+<style>
+:root{--bg:#F6F5FB;--card:#fff;--tx:#17163A;--mu:#6B6A8A;--ln:#E4E2F2;--in:#4F46E5;--co:#FF7A59;--ye:#FFC857;--me:#4F46E5;--them:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12112A;--card:#1D1B3F;--tx:#F1F0FF;--mu:#A3A1C8;--ln:#2E2C5C;--them:#262450}}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:480px;margin:0 auto;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--ln)}
+header b{font-size:20px;font-weight:600;letter-spacing:-.3px}
+.mark{width:30px;height:30px;border-radius:9px;background:var(--in);position:relative}
+.mark:before{content:"";position:absolute;left:7px;top:8px;width:16px;height:12px;border-radius:6px;background:#fff}
+.mark:after{content:"";position:absolute;right:3px;top:5px;width:7px;height:7px;border-radius:50%;background:var(--ye);border:2px solid var(--in)}
+main{flex:1;overflow-y:auto;padding:12px 16px}
+.v{display:none}.v.on{display:block}
+.row{display:flex;gap:12px;align-items:center;padding:12px;background:var(--card);border:1px solid var(--ln);border-radius:14px;margin-bottom:8px;cursor:pointer;width:100%;text-align:left;color:inherit;font:inherit}
+.av{width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;font-weight:600}
+.row .t{flex:1;min-width:0}.row .t div:first-child{font-weight:600}
+.row .t div:last-child,.sub{color:var(--mu);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{background:var(--co);color:#fff;border-radius:10px;font-size:12px;padding:2px 8px}
+nav{display:flex;border-top:1px solid var(--ln);background:var(--card);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;padding:12px 0;background:none;border:0;color:var(--mu);font:inherit;font-size:13px;cursor:pointer}
+nav button.on{color:var(--in);font-weight:600;box-shadow:inset 0 2px 0 var(--in)}
+.thread{position:absolute;inset:0;max-width:480px;margin:0 auto;background:var(--bg);display:none;flex-direction:column;padding-top:env(safe-area-inset-top,0px);z-index:5}
+.thread.on{display:flex}
+.msgs{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.m{max-width:78%;padding:9px 13px;border-radius:16px;background:var(--them);border:1px solid var(--ln)}
+.m.me{align-self:flex-end;background:var(--me);color:#fff;border-color:var(--me)}
+form{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--ln);background:var(--card)}
+input{flex:1;border:1px solid var(--ln);background:var(--bg);color:var(--tx);border-radius:20px;padding:10px 14px;font:inherit}
+.btn{border:0;border-radius:20px;padding:10px 16px;background:var(--in);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.ghost{background:none;border:1px solid var(--ln);color:var(--tx)}
+.reel{height:360px;border-radius:18px;padding:16px;display:flex;flex-direction:column;justify-content:flex-end;color:#fff;background:linear-gradient(160deg,#4F46E5,#FF7A59);margin-bottom:12px}
+.reel .fx{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}
+.chip{border:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.15);color:#fff;border-radius:14px;padding:4px 12px;font:inherit;font-size:13px;cursor:pointer}
+.chip.on{background:#fff;color:#4F46E5}
+h2{font-size:18px;font-weight:600;margin:4px 0 10px}
+#toast{position:absolute;left:50%;bottom:80px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:8px 16px;border-radius:16px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header><div class="mark" aria-hidden="true"></div><b>orbyt</b></header>
+<main>
+<section class="v on" id="chats"><h2>Chats</h2><div id="chatlist"></div></section>
+<section class="v" id="reels"><h2>Reels</h2>
+<div class="reel" id="reel"><div style="font-weight:600;font-size:18px" id="rt">Sunset on the rooftop</div><div class="sub" style="color:#fff;opacity:.85" id="rb">by @maya_k · 12.4k views</div>
+<div class="fx" id="fx"></div>
+<div style="display:flex;gap:8px"><button class="chip" id="like">Like 0</button><button class="chip" id="next">Next reel</button></div></div></section>
+<section class="v" id="live"><h2>Live now</h2><div id="livelist"></div></section>
+<section class="v" id="groups"><h2>Communities</h2><div id="grouplist"></div></section>
+</main>
+<nav id="nav"><button class="on" data-v="chats">Chats</button><button data-v="reels">Reels</button><button data-v="live">Live</button><button data-v="groups">Communities</button></nav>
+<div class="thread" id="thread">
+<header><button class="btn ghost" id="back" aria-label="Back to chats">Back</button><b id="tn" style="flex:1">Name</b><button class="btn ghost" id="call">Call</button></header>
+<div class="msgs" id="msgs"></div>
+<form id="f"><input id="i" placeholder="Message" autocomplete="off" aria-label="Message"><button class="btn">Send</button></form>
+</div>
+<div id="toast"></div>
+<script>
+var $=function(s){return document.querySelector(s)};
+var chats=[{n:"Maya Khan",c:"#4F46E5",l:"See you at the rooftop tonight",u:2,h:["Are you coming tonight?","Yes, bringing music."]},{n:"Design squad",c:"#FF7A59",l:"New filter pack is ready",u:0,h:["New filter pack is ready"]},{n:"Amir",c:"#0F9D8A",l:"Call me when you’re free",u:1,h:["Call me when you’re free"]}];
+var lives=[{t:"Late night lo-fi",h:"Nora",w:128},{t:"Ask me anything: startups",h:"Dev",w:342},{t:"Sing along, open mic",h:"Lila",w:76}];
+var groups=[{t:"Photography tips",s:"Q&A · 4.2k members"},{t:"Indie music finds",s:"Threads · 9.8k members"},{t:"Learn to code",s:"Q&A · 15k members"}];
+var reels=[["Sunset on the rooftop","by @maya_k · 12.4k views"],["Lip-sync: summer hit","by @lila_s · 8.1k views"],["Street food tour","by @dev_eats · 21k views"]];
+var fxs=["Glow","Retro","Sparkle","None"],ri=0,likes=0,cur=null;
+function toast(t){var e=$("#toast");e.textContent=t;e.className="on";setTimeout(function(){e.className=""},1600)}
+function rowHtml(av,c,t,s,b,id){return '<button class="row" data-id="'+id+'"><div class="av" style="background:'+c+'">'+av+'</div><div class="t"><div>'+t+'</div><div>'+s+'</div></div>'+b+'</button>'}
+function drawChats(){$("#chatlist").innerHTML=chats.map(function(c,i){return rowHtml(c.n[0],c.c,c.n,c.l,c.u?'<span class="badge">'+c.u+'</span>':'',i)}).join("")}
+function drawOthers(){
+$("#livelist").innerHTML=lives.map(function(l,i){return rowHtml("L","#FF7A59",l.t,"Hosted by "+l.h+" · "+l.w+" listening",'<span class="btn" data-g="1">Join</span>',"l"+i)}).join("");
+$("#grouplist").innerHTML=groups.map(function(g,i){return rowHtml("#","#4F46E5",g.t,g.s,'<span class="btn ghost" data-j="1">Join</span>',"g"+i)}).join("");
+$("#fx").innerHTML=fxs.map(function(f,i){return '<button class="chip'+(i==3?' on':'')+'">'+f+'</button>'}).join("")}
+function drawMsgs(){$("#msgs").innerHTML=cur.h.map(function(m){var me=typeof m=="object";return '<div class="m'+(me?' me':'')+'">'+(me?m.t:m)+'</div>'}).join("");var e=$("#msgs");e.scrollTop=e.scrollHeight}
+$("#chatlist").onclick=function(e){var r=e.target.closest(".row");if(!r)return;cur=chats[+r.dataset.id];cur.u=0;$("#tn").textContent=cur.n;$("#thread").className="thread on";drawMsgs();drawChats()};
+$("#f").onsubmit=function(e){e.preventDefault();var v=$("#i").value.trim();if(!v){$("#i").focus();return}cur.h.push({t:v});cur.l="You: "+v;$("#i").value="";drawMsgs();setTimeout(function(){cur.h.push("Got it, talk soon.");drawMsgs();drawChats()},900)};
+$("#back").onclick=function(){$("#thread").className="thread";drawChats()};
+$("#call").onclick=function(){toast("Calling "+cur.n+"…")};
+$("#nav").onclick=function(e){var b=e.target.closest("button");if(!b)return;[].forEach.call(document.querySelectorAll("nav button"),function(x){x.className=x==b?"on":""});[].forEach.call(document.querySelectorAll(".v"),function(x){x.className="v"+(x.id==b.dataset.v?" on":"")})};
+$("#livelist").onclick=function(e){var r=e.target.closest(".row");if(r)toast("Joined the room. You’re muted.")};
+$("#grouplist").onclick=function(e){var j=e.target.closest("[data-j]");if(j){j.textContent="Joined";toast("You joined this community")}};
+$("#like").onclick=function(){likes++;$("#like").textContent="Like "+likes};
+$("#next").onclick=function(){ri=(ri+1)%reels.length;$("#rt").textContent=reels[ri][0];$("#rb").textContent=reels[ri][1];likes=0;$("#like").textContent="Like 0"};
+$("#fx").onclick=function(e){var c=e.target.closest(".chip");if(!c)return;var bg={Glow:"linear-gradient(160deg,#FFC857,#FF7A59)",Retro:"linear-gradient(160deg,#0F9D8A,#4F46E5)",Sparkle:"linear-gradient(160deg,#FF7A59,#C13FA8)",None:"linear-gradient(160deg,#4F46E5,#FF7A59)"};[].forEach.call($("#fx").children,function(x){x.className="chip"+(x==c?" on":"")});$("#reel").style.background=bg[c.textContent]};
+drawChats();drawOthers();
+</script>
+</body>
+</html>
