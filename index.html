@@ -23,6 +23,9 @@ input,select{width:100%;border:1px solid var(--ln);background:var(--card);color:
 .row{display:flex;gap:12px;align-items:center;padding:12px;background:var(--card);border:1px solid var(--ln);border-radius:14px;margin-bottom:8px;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer}
 .av{width:40px;height:40px;border-radius:50%;background:var(--in);color:#fff;display:grid;place-items:center;font-weight:600}
 .post{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:12px;margin-bottom:8px}
+.reel{background:var(--card);border:1px solid var(--ln);border-radius:14px;margin-bottom:12px;overflow:hidden}
+.reel video{display:block;width:100%;max-height:70vh;background:#000}
+.rb{padding:12px}
 .acts{display:flex;gap:8px;margin-top:10px}
 .chip{border:1px solid var(--ln);background:none;color:var(--tx);border-radius:14px;padding:4px 12px;font:inherit;font-size:14px;cursor:pointer}
 .chip.on{background:var(--co);border-color:var(--co);color:#fff}
@@ -31,7 +34,7 @@ input,select{width:100%;border:1px solid var(--ln);background:var(--card);color:
 form.cf{display:flex;gap:8px;margin-top:8px}
 .sub{color:var(--mu);font-size:13px}
 nav{display:flex;border-top:1px solid var(--ln);background:var(--card);padding-bottom:env(safe-area-inset-bottom,0px)}
-nav button{flex:1;padding:12px 0;background:none;border:0;color:var(--mu);font:inherit;cursor:pointer}
+nav button{flex:1;padding:12px 0;background:none;border:0;color:var(--mu);font:inherit;font-size:14px;cursor:pointer}
 nav button.on{color:var(--in);font-weight:600;box-shadow:inset 0 2px 0 var(--in)}
 #thread{position:fixed;inset:0;max-width:480px;margin:0 auto;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);z-index:5}
 #msgs{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
@@ -65,13 +68,16 @@ label.btn{display:inline-block}
 <header><b>orbyt</b><span class="sub" id="who"></span></header>
 <main>
 <section id="tChats"><input id="q" placeholder="Search people" style="margin-bottom:10px"><div id="users"></div></section>
+<section id="tReels" hidden>
+<div style="display:flex;gap:8px;margin-bottom:12px"><input id="rc" placeholder="Write a caption" autocomplete="off" maxlength="200"><label class="btn" for="rfi">Upload</label><input id="rfi" type="file" accept="video/*" hidden></div>
+<div id="reels"></div></section>
 <section id="tComm" hidden>
 <select id="cm" style="margin-bottom:10px"><option>Photography tips</option><option>Indie music finds</option><option>Learn to code</option></select>
 <form class="bar" id="pf" style="padding:0 0 10px;border:0;background:none"><input id="pb" placeholder="Share something" autocomplete="off"><button class="btn">Post</button></form>
 <div id="posts"></div></section>
 <section id="tMe" hidden><h2 id="me" style="margin-bottom:12px"></h2><button class="btn ghost" id="out">Log out</button></section>
 </main>
-<nav id="nav"><button class="on" data-t="tChats">Chats</button><button data-t="tComm">Communities</button><button data-t="tMe">Me</button></nav>
+<nav id="nav"><button class="on" data-t="tChats">Chats</button><button data-t="tReels">Reels</button><button data-t="tComm">Communities</button><button data-t="tMe">Me</button></nav>
 </div>
 <div id="thread" hidden>
 <header><button class="btn ghost sm" id="back">Back</button><b id="tn"></b><button class="btn ghost sm" id="cv">Voice</button><button class="btn ghost sm" id="cc">Video</button></header>
@@ -99,6 +105,7 @@ const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
 let me=null,peer=null,users=[],chan=null,rec=null,chunks=[];
 let pc=null,ls=null,cp=null,cvid=false,pend=null,pendT=null,ringT=null,callCh=null,q=[];
 const out={},open=new Set();
+const TABS=["tChats","tReels","tComm","tMe"];
 const ICE={iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}]};
 function toast(t){const e=$("#toast");e.textContent=t;e.className="on";setTimeout(()=>e.className="",2500)}
 async function auth(mode){
@@ -186,6 +193,49 @@ async function loadPosts(){
     return h+'</div>';
   }).join(""):'<p class="sub">No posts yet. Write the first one.</p>';
 }
+
+/* ---------- Reels ---------- */
+async function loadReels(){
+  const {data,error}=await sb.from("reels").select("*, profiles(username), reel_likes(user_id)").order("created_at",{ascending:false}).limit(30);
+  if(error)return toast(error.message);
+  $("#reels").innerHTML=data.length?data.map(r=>{
+    const liked=r.reel_likes.some(l=>l.user_id==me.id);
+    return '<div class="reel"><video src="'+esc(r.video_url)+'" controls playsinline loop preload="metadata"></video><div class="rb"><div class="sub">@'+esc(r.profiles?r.profiles.username:"?")+'</div>'+esc(r.caption)+'<div class="acts"><button class="chip'+(liked?' on':'')+'" data-rlike="'+r.id+'" data-liked="'+(liked?1:0)+'">'+(liked?'Liked ':'Like ')+r.reel_likes.length+'</button>'+(r.author==me.id?'<button class="chip" data-rdel="'+r.id+'">Delete</button>':'')+'</div></div></div>';
+  }).join(""):'<p class="sub">No reels yet. Upload the first one.</p>';
+}
+$("#rfi").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";
+  if(!f)return;
+  if(f.size>25*1024*1024)return toast("Video is too big (max 25 MB).");
+  let ext=(f.name.split(".").pop()||"mp4").toLowerCase();
+  if(!/^[a-z0-9]{2,4}$/.test(ext))ext="mp4";
+  toast("Uploading video...");
+  const path=me.id+"/reel-"+Date.now()+"."+ext;
+  const up=await sb.storage.from("media").upload(path,f,{contentType:f.type||"video/mp4"});
+  if(up.error)return toast(up.error.message);
+  const url=sb.storage.from("media").getPublicUrl(path).data.publicUrl;
+  const {error}=await sb.from("reels").insert({author:me.id,video_url:url,caption:$("#rc").value.trim()});
+  if(error)return toast(error.message);
+  $("#rc").value="";toast("Reel uploaded");loadReels();
+};
+$("#reels").onclick=async e=>{
+  const l=e.target.closest("[data-rlike]");
+  if(l){
+    const id=l.dataset.rlike;
+    const r=l.dataset.liked=="1"?await sb.from("reel_likes").delete().eq("reel_id",id).eq("user_id",me.id):await sb.from("reel_likes").insert({reel_id:id,user_id:me.id});
+    if(r.error)return toast(r.error.message);
+    return loadReels();
+  }
+  const d=e.target.closest("[data-rdel]");
+  if(d){
+    const r=await sb.from("reels").delete().eq("id",d.dataset.rdel);
+    if(r.error)return toast(r.error.message);
+    loadReels();
+  }
+};
+document.addEventListener("play",e=>{
+  document.querySelectorAll("#reels video").forEach(v=>{if(v!==e.target)v.pause()});
+},true);
 
 /* ---------- Calls ---------- */
 async function sig(to,ev,pl){
@@ -376,9 +426,11 @@ $("#cm").onchange=loadPosts;
 $("#nav").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
   document.querySelectorAll("nav button").forEach(x=>x.className=x==b?"on":"");
-  ["tChats","tComm","tMe"].forEach(id=>$("#"+id).hidden=id!=b.dataset.t);
+  TABS.forEach(id=>$("#"+id).hidden=id!=b.dataset.t);
+  if(b.dataset.t!="tReels")document.querySelectorAll("#reels video").forEach(v=>v.pause());
   if(b.dataset.t=="tComm")loadPosts();
   if(b.dataset.t=="tChats")loadUsers();
+  if(b.dataset.t=="tReels")loadReels();
 };
 start();
 </script>
