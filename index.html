@@ -11,7 +11,7 @@
 [hidden]{display:none!important}
 html,body{height:100%}
 body{background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif;max-width:480px;margin:0 auto;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
-header{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--ln)}
+header{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--ln)}
 header b{font-size:20px;flex:1}
 #auth{padding:40px 24px;display:flex;flex-direction:column;gap:12px}
 #app{flex:1;display:flex;flex-direction:column;min-height:0}
@@ -40,7 +40,16 @@ nav button.on{color:var(--in);font-weight:600;box-shadow:inset 0 2px 0 var(--in)
 form.bar{display:flex;gap:6px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--ln);background:var(--card)}
 form.bar input{flex:1;min-width:0}
 label.btn{display:inline-block}
-#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:8px 16px;border-radius:16px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;max-width:90%}
+#call{position:fixed;inset:0;max-width:480px;margin:0 auto;background:#111;z-index:20;display:flex;flex-direction:column}
+#rv{flex:1;width:100%;min-height:0;object-fit:cover;background:#111}
+#lv{position:absolute;right:12px;top:calc(12px + env(safe-area-inset-top,0px));width:96px;height:128px;object-fit:cover;border-radius:12px;background:#222;border:2px solid #fff}
+#cs{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:20px;text-align:center;padding:24px;pointer-events:none}
+#ctl{position:absolute;left:0;right:0;bottom:calc(24px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;gap:12px}
+.end{background:#D93025}
+#inc{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));max-width:456px;margin:0 auto;background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:14px;z-index:30;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+#inc div{margin-bottom:10px;font-weight:600}
+#inc .acts{margin:0}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:8px 16px;border-radius:16px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:40;max-width:90%}
 #toast.on{opacity:1}
 </style>
 </head>
@@ -65,7 +74,7 @@ label.btn{display:inline-block}
 <nav id="nav"><button class="on" data-t="tChats">Chats</button><button data-t="tComm">Communities</button><button data-t="tMe">Me</button></nav>
 </div>
 <div id="thread" hidden>
-<header><button class="btn ghost" id="back">Back</button><b id="tn"></b></header>
+<header><button class="btn ghost sm" id="back">Back</button><b id="tn"></b><button class="btn ghost sm" id="cv">Voice</button><button class="btn ghost sm" id="cc">Video</button></header>
 <div id="msgs"></div>
 <form class="bar" id="f">
 <label class="btn ghost sm" for="fi">Photo</label><input id="fi" type="file" accept="image/*" hidden>
@@ -73,6 +82,13 @@ label.btn{display:inline-block}
 <input id="i" placeholder="Message" autocomplete="off"><button class="btn sm">Send</button>
 </form>
 </div>
+<div id="call" hidden>
+<video id="rv" autoplay playsinline></video>
+<video id="lv" autoplay playsinline muted></video>
+<div id="cs"></div>
+<div id="ctl"><button class="btn ghost" id="cmute" style="background:#fff;color:#111">Mute</button><button class="btn ghost" id="ccam" style="background:#fff;color:#111">Camera off</button><button class="btn end" id="cend">End</button></div>
+</div>
+<div id="inc" hidden><div id="it"></div><div class="acts"><button class="btn" id="ia">Accept</button><button class="btn end" id="id">Decline</button></div></div>
 <div id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/dist/umd/supabase.js"></script>
 <script>
@@ -81,7 +97,9 @@ const sb=supabase.createClient(URL_,KEY);
 const $=s=>document.querySelector(s);
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let me=null,peer=null,users=[],chan=null,rec=null,chunks=[];
-const open=new Set();
+let pc=null,ls=null,cp=null,cvid=false,pend=null,pendT=null,ringT=null,callCh=null,q=[];
+const out={},open=new Set();
+const ICE={iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}]};
 function toast(t){const e=$("#toast");e.textContent=t;e.className="on";setTimeout(()=>e.className="",2500)}
 async function auth(mode){
   const u=$("#u").value.trim().toLowerCase(),p=$("#p").value;
@@ -91,8 +109,8 @@ async function auth(mode){
     const r=await sb.auth.signUp({email,password:p});
     if(r.error)return toast(r.error.message);
     if(!r.data.session)return toast("Turn off Confirm email in Supabase, then try again.");
-    const q=await sb.from("profiles").insert({id:r.data.user.id,username:u});
-    if(q.error)return toast(q.error.message);
+    const q2=await sb.from("profiles").insert({id:r.data.user.id,username:u});
+    if(q2.error)return toast(q2.error.message);
   }else{
     const r=await sb.auth.signInWithPassword({email,password:p});
     if(r.error)return toast("Wrong username or password.");
@@ -106,7 +124,7 @@ async function start(){
   if(!pr){await sb.auth.signOut();$("#auth").hidden=false;return toast("Profile missing. Create the account again.")}
   me=pr;$("#auth").hidden=true;$("#app").hidden=false;
   $("#who").textContent="@"+me.username;$("#me").textContent="@"+me.username;
-  loadUsers();loadPosts();listen();
+  loadUsers();loadPosts();listen();listenCalls();
 }
 async function loadUsers(){
   const {data,error}=await sb.from("profiles").select("*").neq("id",me.id).order("username");
@@ -114,8 +132,8 @@ async function loadUsers(){
   users=data;drawUsers();
 }
 function drawUsers(){
-  const q=$("#q").value.trim().toLowerCase();
-  const l=users.filter(u=>u.username.includes(q));
+  const s=$("#q").value.trim().toLowerCase();
+  const l=users.filter(u=>u.username.includes(s));
   $("#users").innerHTML=l.length?l.map(u=>'<button class="row" data-id="'+u.id+'"><div class="av">'+esc(u.username[0].toUpperCase())+'</div><div>@'+esc(u.username)+'</div></button>').join(""):'<p class="sub">No people yet. Ask a friend to create an account.</p>';
 }
 function bubble(m){
@@ -168,9 +186,133 @@ async function loadPosts(){
     return h+'</div>';
   }).join(""):'<p class="sub">No posts yet. Write the first one.</p>';
 }
+
+/* ---------- Calls ---------- */
+async function sig(to,ev,pl){
+  if(!out[to]){const c=sb.channel("call:"+to);out[to]=new Promise(res=>c.subscribe(s=>{if(s==="SUBSCRIBED")res(c)}))}
+  const ch=await out[to];
+  ch.send({type:"broadcast",event:ev,payload:Object.assign({},pl,{from:me.id})});
+}
+function listenCalls(){
+  if(callCh)sb.removeChannel(callCh);
+  callCh=sb.channel("call:"+me.id)
+    .on("broadcast",{event:"offer"},m=>onOffer(m.payload))
+    .on("broadcast",{event:"answer"},m=>onAnswer(m.payload))
+    .on("broadcast",{event:"ice"},m=>onIce(m.payload))
+    .on("broadcast",{event:"end"},m=>onEnd(m.payload,"Call ended"))
+    .on("broadcast",{event:"reject"},m=>onEnd(m.payload,"Call declined"))
+    .on("broadcast",{event:"busy"},m=>onEnd(m.payload,"User is busy"))
+    .subscribe();
+}
+function setStatus(t,show){const e=$("#cs");e.textContent=t;e.style.display=show===false?"none":"grid"}
+function getMedia(video){return navigator.mediaDevices.getUserMedia({audio:true,video:video?{facingMode:"user"}:false})}
+function showCall(){
+  $("#call").hidden=false;$("#lv").srcObject=ls;
+  $("#lv").style.display=cvid?"block":"none";
+  $("#ccam").hidden=!cvid;$("#cmute").textContent="Mute";$("#ccam").textContent="Camera off";
+}
+function mkpc(){
+  q=[];pc=new RTCPeerConnection(ICE);
+  const me2=cp;
+  pc.onicecandidate=e=>{if(e.candidate)sig(me2.id,"ice",{c:e.candidate})};
+  pc.ontrack=e=>{const v=$("#rv");v.srcObject=e.streams[0];v.play().catch(()=>{})};
+  pc.onconnectionstatechange=()=>{
+    if(!pc)return;
+    const s=pc.connectionState;
+    if(s=="connected")setStatus("@"+cp.username+" · connected",!cvid);
+    if(s=="failed"){toast("Connection failed. Try again.");endCall(true)}
+  };
+  ls.getTracks().forEach(t=>pc.addTrack(t,ls));
+}
+async function flush(){
+  for(const c of q){try{await pc.addIceCandidate(c)}catch(e){}}
+  q=[];
+}
+async function startCall(video){
+  if(!peer)return;
+  if(pc||pend)return toast("You are already in a call.");
+  cp={id:peer.id,username:peer.username};cvid=video;
+  try{ls=await getMedia(video)}catch(e){cp=null;return toast("Camera or microphone is not allowed.")}
+  showCall();setStatus("Calling @"+cp.username+"...");
+  mkpc();
+  const o=await pc.createOffer();await pc.setLocalDescription(o);
+  sig(cp.id,"offer",{name:me.username,video:video,sdp:o});
+  ringT=setTimeout(()=>{toast("No answer");endCall(true)},45000);
+}
+function onOffer(p){
+  if(pc||pend){sig(p.from,"busy",{});return}
+  pend=p;q=[];
+  $("#it").textContent="@"+p.name+" is "+(p.video?"video":"voice")+" calling...";
+  $("#inc").hidden=false;
+  pendT=setTimeout(()=>{if(pend===p){pend=null;$("#inc").hidden=true}},45000);
+}
+async function acceptCall(){
+  const p=pend;if(!p)return;
+  pend=null;clearTimeout(pendT);$("#inc").hidden=true;
+  cp={id:p.from,username:p.name};cvid=!!p.video;
+  try{ls=await getMedia(cvid)}catch(e){sig(p.from,"reject",{});cp=null;return toast("Camera or microphone is not allowed.")}
+  const early=q.slice();
+  showCall();setStatus("Connecting...");
+  mkpc();q=early;
+  await pc.setRemoteDescription(p.sdp);await flush();
+  const a=await pc.createAnswer();await pc.setLocalDescription(a);
+  sig(cp.id,"answer",{sdp:a});
+}
+function declineCall(){
+  const p=pend;if(!p)return;
+  pend=null;clearTimeout(pendT);$("#inc").hidden=true;
+  sig(p.from,"reject",{});
+}
+async function onAnswer(p){
+  if(!pc||!cp||p.from!=cp.id)return;
+  clearTimeout(ringT);
+  await pc.setRemoteDescription(p.sdp);await flush();
+  setStatus("Connecting...");
+}
+async function onIce(p){
+  const ok=(cp&&p.from==cp.id)||(pend&&p.from==pend.from);
+  if(!ok)return;
+  if(pc&&pc.remoteDescription){try{await pc.addIceCandidate(p.c)}catch(e){}}
+  else q.push(p.c);
+}
+function onEnd(p,msg){
+  if(pend&&pend.from==p.from){pend=null;clearTimeout(pendT);$("#inc").hidden=true;return toast("Missed call")}
+  if(cp&&p.from==cp.id){toast(msg);endCall(false)}
+}
+function endCall(notify){
+  if(notify&&cp)sig(cp.id,"end",{});
+  clearTimeout(ringT);
+  if(pc){pc.onconnectionstatechange=null;pc.close()}
+  pc=null;
+  if(ls)ls.getTracks().forEach(t=>t.stop());
+  ls=null;
+  $("#rv").srcObject=null;$("#lv").srcObject=null;
+  $("#call").hidden=true;cp=null;q=[];
+}
+$("#cv").onclick=()=>startCall(false);
+$("#cc").onclick=()=>startCall(true);
+$("#ia").onclick=acceptCall;
+$("#id").onclick=declineCall;
+$("#cend").onclick=()=>endCall(true);
+$("#cmute").onclick=()=>{
+  if(!ls)return;
+  const t=ls.getAudioTracks()[0];if(!t)return;
+  t.enabled=!t.enabled;$("#cmute").textContent=t.enabled?"Mute":"Unmute";
+};
+$("#ccam").onclick=()=>{
+  if(!ls)return;
+  const t=ls.getVideoTracks()[0];if(!t)return;
+  t.enabled=!t.enabled;$("#ccam").textContent=t.enabled?"Camera off":"Camera on";
+};
+
+/* ---------- UI events ---------- */
 $("#in").onclick=()=>auth("in");
 $("#up").onclick=()=>auth("up");
-$("#out").onclick=async()=>{await sb.auth.signOut();me=null;peer=null;$("#app").hidden=true;$("#thread").hidden=true;$("#auth").hidden=false};
+$("#out").onclick=async()=>{
+  endCall(true);
+  if(callCh){sb.removeChannel(callCh);callCh=null}
+  await sb.auth.signOut();me=null;peer=null;$("#app").hidden=true;$("#thread").hidden=true;$("#auth").hidden=false;
+};
 $("#q").oninput=drawUsers;
 $("#users").onclick=e=>{const r=e.target.closest(".row");if(r)openChat(users.find(u=>u.id==r.dataset.id))};
 $("#back").onclick=()=>{$("#thread").hidden=true;peer=null};
