@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "934050971342",
+    "project_id": "orbyt-898d5",
+    "storage_bucket": "orbyt-898d5.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:934050971342:android:b0601e176b4be78f99da9f",
+        "android_client_info": {
+          "package_name": "com.orbyt.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCp78Z0U8ttxry87tSGe29LRCnLE-6g350"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
