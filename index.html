@@ -125,6 +125,7 @@ const b64=u=>btoa(String.fromCharCode(...new Uint8Array(u)));
 const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 let me=null,peer=null,grp=null,users=[],groups=[],chan=null,gchan=null,rec=null,chunks=[],ct=0;
 let myPriv=null,skeys={},gkeys={},kerr="";
+let pushTok=null,pushInit=false;
 let pc=null,ls=null,cp=null,cvid=false,pend=null,pendT=null,ringT=null,callCh=null,q=[];
 let rmuted=true,robs=null;
 const out={},open=new Set();
@@ -144,6 +145,30 @@ async function loadIce(){
       const r=await fetch("https://"+c.turn_domain+"/api/v1/turn/credentials?apiKey="+encodeURIComponent(c.turn_key));
       if(r.ok){const l=await r.json();if(Array.isArray(l)&&l.length)ice={iceServers:l}}
     }
+  }catch(e){}
+}
+
+/* ---------- Push notifications ---------- */
+async function setupPush(){
+  const P=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.PushNotifications;
+  if(!P)return;
+  try{
+    let s=await P.checkPermissions();
+    if(s.receive!=="granted")s=await P.requestPermissions();
+    if(s.receive!=="granted")return;
+    if(!pushInit){
+      pushInit=true;
+      await P.addListener("registration",async t=>{
+        pushTok=t.value;
+        if(me){
+          const r=await sb.rpc("register_token",{t:t.value});
+          if(r.error)toast("Push setup: "+r.error.message);
+        }
+      });
+      await P.addListener("registrationError",()=>{});
+      try{await P.createChannel({id:"messages",name:"Messages",importance:4,visibility:1})}catch(e){}
+    }
+    await P.register();
   }catch(e){}
 }
 
@@ -276,7 +301,7 @@ async function start(pw){
   }
   $("#auth").hidden=true;$("#app").hidden=false;
   $("#who").textContent="@"+me.username;$("#me").textContent="@"+me.username;
-  await loadUsers();loadGroups();loadPosts();listen();listenCalls();loadIce();
+  await loadUsers();loadGroups();loadPosts();listen();listenCalls();loadIce();setupPush();
 }
 async function loadUsers(){
   const {data,error}=await sb.from("profiles").select("*").neq("id",me.id).order("username");
@@ -625,6 +650,7 @@ $("#out").onclick=async()=>{
   if(callCh){sb.removeChannel(callCh);callCh=null}
   if(chan){sb.removeChannel(chan);chan=null}
   if(gchan){sb.removeChannel(gchan);gchan=null}
+  if(pushTok){try{await sb.from("push_tokens").delete().eq("token",pushTok)}catch(e){}}
   try{localStorage.removeItem("orbyt_pk_"+me.id)}catch(e){}
   await sb.auth.signOut();
   me=null;peer=null;grp=null;myPriv=null;skeys={};gkeys={};groups=[];users=[];
