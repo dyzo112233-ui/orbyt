@@ -15,7 +15,8 @@ header{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1
 header b{font-size:20px;flex:1}
 #auth{padding:40px 24px;display:flex;flex-direction:column;gap:12px}
 #app{flex:1;display:flex;flex-direction:column;min-height:0}
-main{flex:1;overflow-y:auto;padding:12px 16px}
+main{flex:1;overflow-y:auto;padding:12px 16px;position:relative}
+main.rm{padding:0;overflow:hidden}
 input,select{width:100%;border:1px solid var(--ln);background:var(--card);color:var(--tx);border-radius:12px;padding:12px;font:inherit}
 .btn{border:0;border-radius:20px;padding:10px 16px;background:var(--in);color:#fff;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
 .ghost{background:none;border:1px solid var(--ln);color:var(--tx)}
@@ -23,9 +24,6 @@ input,select{width:100%;border:1px solid var(--ln);background:var(--card);color:
 .row{display:flex;gap:12px;align-items:center;padding:12px;background:var(--card);border:1px solid var(--ln);border-radius:14px;margin-bottom:8px;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer}
 .av{width:40px;height:40px;border-radius:50%;background:var(--in);color:#fff;display:grid;place-items:center;font-weight:600}
 .post{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:12px;margin-bottom:8px}
-.reel{background:var(--card);border:1px solid var(--ln);border-radius:14px;margin-bottom:12px;overflow:hidden}
-.reel video{display:block;width:100%;max-height:70vh;background:#000}
-.rb{padding:12px}
 .acts{display:flex;gap:8px;margin-top:10px}
 .chip{border:1px solid var(--ln);background:none;color:var(--tx);border-radius:14px;padding:4px 12px;font:inherit;font-size:14px;cursor:pointer}
 .chip.on{background:var(--co);border-color:var(--co);color:#fff}
@@ -36,6 +34,17 @@ form.cf{display:flex;gap:8px;margin-top:8px}
 nav{display:flex;border-top:1px solid var(--ln);background:var(--card);padding-bottom:env(safe-area-inset-bottom,0px)}
 nav button{flex:1;padding:12px 0;background:none;border:0;color:var(--mu);font:inherit;font-size:14px;cursor:pointer}
 nav button.on{color:var(--in);font-weight:600;box-shadow:inset 0 2px 0 var(--in)}
+#tReels{position:absolute;inset:0;background:#000}
+#reels{position:absolute;inset:0;overflow-y:auto;scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch}
+.rl{position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always;background:#000;color:#fff}
+.rl video{display:block;width:100%;height:100%;object-fit:contain;background:#000}
+.rl.paused:after{content:"Paused";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#0009;padding:8px 18px;border-radius:20px;pointer-events:none}
+#rup{position:absolute;left:0;right:0;top:0;z-index:3;display:flex;gap:8px;padding:10px 12px;background:linear-gradient(#000a,#0000)}
+#rup input{background:#0006;color:#fff;border-color:#fff4}
+.side{position:absolute;right:10px;bottom:90px;display:flex;flex-direction:column;gap:10px;align-items:flex-end;z-index:2}
+.side .chip{background:#0007;color:#fff;border-color:#fff5;padding:8px 12px}
+.side .chip.on{background:var(--co);border-color:var(--co)}
+.info{position:absolute;left:12px;right:90px;bottom:24px;z-index:2;text-shadow:0 1px 3px #000}
 #thread{position:fixed;inset:0;max-width:480px;margin:0 auto;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);z-index:5}
 #msgs{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
 .m{max-width:78%;padding:9px 13px;border-radius:16px;background:var(--card);border:1px solid var(--ln)}
@@ -69,7 +78,7 @@ label.btn{display:inline-block}
 <main>
 <section id="tChats"><input id="q" placeholder="Search people" style="margin-bottom:10px"><div id="users"></div></section>
 <section id="tReels" hidden>
-<div style="display:flex;gap:8px;margin-bottom:12px"><input id="rc" placeholder="Write a caption" autocomplete="off" maxlength="200"><label class="btn" for="rfi">Upload</label><input id="rfi" type="file" accept="video/*" hidden></div>
+<div id="rup"><input id="rc" placeholder="Caption for new reel" autocomplete="off" maxlength="200"><label class="btn sm" for="rfi">Upload</label><input id="rfi" type="file" accept="video/*" hidden></div>
 <div id="reels"></div></section>
 <section id="tComm" hidden>
 <select id="cm" style="margin-bottom:10px"><option>Photography tips</option><option>Indie music finds</option><option>Learn to code</option></select>
@@ -104,10 +113,26 @@ const $=s=>document.querySelector(s);
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let me=null,peer=null,users=[],chan=null,rec=null,chunks=[];
 let pc=null,ls=null,cp=null,cvid=false,pend=null,pendT=null,ringT=null,callCh=null,q=[];
+let rmuted=true,robs=null;
 const out={},open=new Set();
 const TABS=["tChats","tReels","tComm","tMe"];
 const ICE={iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}]};
+let ice=ICE;
 function toast(t){const e=$("#toast");e.textContent=t;e.className="on";setTimeout(()=>e.className="",2500)}
+async function loadIce(){
+  try{
+    const {data}=await sb.from("app_config").select("key,value");
+    const c={};(data||[]).forEach(r=>c[r.key]=r.value);
+    if(c.ice_servers){
+      const l=JSON.parse(c.ice_servers);
+      if(Array.isArray(l)&&l.length){ice={iceServers:l};return}
+    }
+    if(c.turn_domain&&c.turn_key&&/^[a-z0-9-]+\.metered\.(live|ca)$/.test(c.turn_domain)){
+      const r=await fetch("https://"+c.turn_domain+"/api/v1/turn/credentials?apiKey="+encodeURIComponent(c.turn_key));
+      if(r.ok){const l=await r.json();if(Array.isArray(l)&&l.length)ice={iceServers:l}}
+    }
+  }catch(e){}
+}
 async function auth(mode){
   const u=$("#u").value.trim().toLowerCase(),p=$("#p").value;
   if(!/^[a-z0-9_]{3,20}$/.test(u)||p.length<6)return toast("Username: 3-20 letters, numbers or _. Password: 6+ characters.");
@@ -131,7 +156,7 @@ async function start(){
   if(!pr){await sb.auth.signOut();$("#auth").hidden=false;return toast("Profile missing. Create the account again.")}
   me=pr;$("#auth").hidden=true;$("#app").hidden=false;
   $("#who").textContent="@"+me.username;$("#me").textContent="@"+me.username;
-  loadUsers();loadPosts();listen();listenCalls();
+  loadUsers();loadPosts();listen();listenCalls();loadIce();
 }
 async function loadUsers(){
   const {data,error}=await sb.from("profiles").select("*").neq("id",me.id).order("username");
@@ -194,14 +219,28 @@ async function loadPosts(){
   }).join(""):'<p class="sub">No posts yet. Write the first one.</p>';
 }
 
-/* ---------- Reels ---------- */
+/* ---------- Reels (swipe) ---------- */
+function syncSnd(){
+  document.querySelectorAll("#reels video").forEach(v=>v.muted=rmuted);
+  document.querySelectorAll("#reels [data-snd]").forEach(b=>b.textContent=rmuted?"Sound off":"Sound on");
+}
 async function loadReels(){
   const {data,error}=await sb.from("reels").select("*, profiles(username), reel_likes(user_id)").order("created_at",{ascending:false}).limit(30);
   if(error)return toast(error.message);
-  $("#reels").innerHTML=data.length?data.map(r=>{
+  if(robs)robs.disconnect();
+  const box=$("#reels");
+  box.innerHTML=data.length?data.map(r=>{
     const liked=r.reel_likes.some(l=>l.user_id==me.id);
-    return '<div class="reel"><video src="'+esc(r.video_url)+'" controls playsinline loop preload="metadata"></video><div class="rb"><div class="sub">@'+esc(r.profiles?r.profiles.username:"?")+'</div>'+esc(r.caption)+'<div class="acts"><button class="chip'+(liked?' on':'')+'" data-rlike="'+r.id+'" data-liked="'+(liked?1:0)+'">'+(liked?'Liked ':'Like ')+r.reel_likes.length+'</button>'+(r.author==me.id?'<button class="chip" data-rdel="'+r.id+'">Delete</button>':'')+'</div></div></div>';
-  }).join(""):'<p class="sub">No reels yet. Upload the first one.</p>';
+    return '<div class="rl" data-id="'+r.id+'"><video src="'+esc(r.video_url)+'" '+(rmuted?'muted ':'')+'loop playsinline preload="metadata"></video><div class="side"><button class="chip'+(liked?' on':'')+'" data-rlike="'+r.id+'" data-liked="'+(liked?1:0)+'" data-n="'+r.reel_likes.length+'">'+(liked?'Liked ':'Like ')+r.reel_likes.length+'</button><button class="chip" data-snd="1">'+(rmuted?'Sound off':'Sound on')+'</button>'+(r.author==me.id?'<button class="chip" data-rdel="'+r.id+'">Delete</button>':'')+'</div><div class="info"><b>@'+esc(r.profiles?r.profiles.username:"?")+'</b><div>'+esc(r.caption)+'</div></div></div>';
+  }).join(""):'<div style="height:100%;display:grid;place-items:center;color:#fff;padding:24px;text-align:center">No reels yet. Upload the first one.</div>';
+  robs=new IntersectionObserver(es=>es.forEach(en=>{
+    const v=en.target.querySelector("video");if(!v)return;
+    if(en.isIntersecting){
+      v.muted=rmuted;en.target.classList.remove("paused");
+      v.play().catch(()=>{rmuted=true;syncSnd();v.play().catch(()=>{})});
+    }else{v.pause();v.currentTime=0}
+  }),{root:box,threshold:0.7});
+  box.querySelectorAll(".rl").forEach(el=>robs.observe(el));
 }
 $("#rfi").onchange=async e=>{
   const f=e.target.files[0];e.target.value="";
@@ -221,21 +260,35 @@ $("#rfi").onchange=async e=>{
 $("#reels").onclick=async e=>{
   const l=e.target.closest("[data-rlike]");
   if(l){
-    const id=l.dataset.rlike;
-    const r=l.dataset.liked=="1"?await sb.from("reel_likes").delete().eq("reel_id",id).eq("user_id",me.id):await sb.from("reel_likes").insert({reel_id:id,user_id:me.id});
+    const id=l.dataset.rlike,was=l.dataset.liked=="1";
+    const r=was?await sb.from("reel_likes").delete().eq("reel_id",id).eq("user_id",me.id):await sb.from("reel_likes").insert({reel_id:id,user_id:me.id});
     if(r.error)return toast(r.error.message);
-    return loadReels();
+    const n=Math.max(0,(+l.dataset.n)+(was?-1:1));
+    l.dataset.n=n;l.dataset.liked=was?0:1;
+    l.className="chip"+(was?"":" on");
+    l.textContent=(was?"Like ":"Liked ")+n;
+    return;
   }
+  const s=e.target.closest("[data-snd]");
+  if(s){rmuted=!rmuted;syncSnd();return}
   const d=e.target.closest("[data-rdel]");
   if(d){
+    if(!d.dataset.arm){
+      d.dataset.arm=1;d.textContent="Tap again";
+      setTimeout(()=>{delete d.dataset.arm;d.textContent="Delete"},3000);
+      return;
+    }
     const r=await sb.from("reels").delete().eq("id",d.dataset.rdel);
     if(r.error)return toast(r.error.message);
-    loadReels();
+    const el=d.closest(".rl");if(robs)robs.unobserve(el);el.remove();
+    return;
+  }
+  if(e.target.tagName=="VIDEO"){
+    const v=e.target,box=v.closest(".rl");
+    if(v.paused){box.classList.remove("paused");v.play().catch(()=>{})}
+    else{v.pause();box.classList.add("paused")}
   }
 };
-document.addEventListener("play",e=>{
-  document.querySelectorAll("#reels video").forEach(v=>{if(v!==e.target)v.pause()});
-},true);
 
 /* ---------- Calls ---------- */
 async function sig(to,ev,pl){
@@ -262,7 +315,7 @@ function showCall(){
   $("#ccam").hidden=!cvid;$("#cmute").textContent="Mute";$("#ccam").textContent="Camera off";
 }
 function mkpc(){
-  q=[];pc=new RTCPeerConnection(ICE);
+  q=[];pc=new RTCPeerConnection(ice);
   const me2=cp;
   pc.onicecandidate=e=>{if(e.candidate)sig(me2.id,"ice",{c:e.candidate})};
   pc.ontrack=e=>{const v=$("#rv");v.srcObject=e.streams[0];v.play().catch(()=>{})};
@@ -427,6 +480,7 @@ $("#nav").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
   document.querySelectorAll("nav button").forEach(x=>x.className=x==b?"on":"");
   TABS.forEach(id=>$("#"+id).hidden=id!=b.dataset.t);
+  $("main").classList.toggle("rm",b.dataset.t=="tReels");
   if(b.dataset.t!="tReels")document.querySelectorAll("#reels video").forEach(v=>v.pause());
   if(b.dataset.t=="tComm")loadPosts();
   if(b.dataset.t=="tChats")loadUsers();
