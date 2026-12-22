@@ -15,10 +15,11 @@ jobs:
       - run: |
           mkdir -p www && cp index.html www/index.html
           npm init -y
-          npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/push-notifications
+          npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/push-notifications sharp
           npx cap init Orbyt com.orbyt.app --web-dir=www
           npx cap add android
           cp google-services.json android/app/google-services.json
+          node make-assets.js
           sed -i 's#<application#<uses-permission android:name="android.permission.RECORD_AUDIO" />\n<uses-permission android:name="android.permission.CAMERA" />\n<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n<application#' android/app/src/main/AndroidManifest.xml
           npx cap sync
           cd android && chmod +x gradlew && ./gradlew assembleDebug
