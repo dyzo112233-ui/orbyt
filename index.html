@@ -62,14 +62,15 @@ nav button.on{color:var(--in);font-weight:600;box-shadow:inset 0 2px 0 var(--in)
 form.bar{display:flex;gap:6px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--ln);background:var(--card)}
 form.bar input{flex:1;min-width:0}
 label.btn{display:inline-block}
-#ngm,#gim{position:fixed;inset:0;background:#0008;z-index:25;display:grid;place-items:center;padding:16px}
+#ngm,#gim,#gam{position:fixed;inset:0;background:#0008;z-index:25;display:grid;place-items:center;padding:16px}
+#gam{z-index:26}
 .card2{background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:16px;width:100%;max-width:420px;max-height:85vh;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
 #call{position:fixed;inset:0;max-width:480px;margin:0 auto;background:#111;z-index:20;display:flex;flex-direction:column}
 #rv{flex:1;width:100%;min-height:0;object-fit:cover;background:#111}
 #lv{position:absolute;right:12px;top:calc(12px + env(safe-area-inset-top,0px));width:96px;height:128px;object-fit:cover;border-radius:12px;background:#222;border:2px solid #fff}
 #cs{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:20px;text-align:center;padding:24px;pointer-events:none}
 #ctl{position:absolute;left:0;right:0;bottom:calc(24px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;gap:12px}
-.end{background:#D93025}
+.end{background:#D93025;color:#fff}
 #inc{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));max-width:456px;margin:0 auto;background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:14px;z-index:30;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 #inc div{margin-bottom:10px;font-weight:600}
 #inc .acts{margin:0}
@@ -132,6 +133,10 @@ label.btn{display:inline-block}
 <h3 id="gnm" style="margin:0;text-align:center"></h3>
 <div id="gown" style="display:flex;gap:8px"><label class="btn ghost sm" for="gafi">Change photo</label><input id="gafi" type="file" accept="image/*" hidden><button class="btn ghost sm" id="gar" hidden>Remove photo</button></div>
 </div>
+<div id="grn">
+<label class="sub" for="gname">Group name</label>
+<div style="display:flex;gap:8px"><input id="gname" maxlength="40" autocomplete="off"><button class="btn sm" id="gns">Save</button></div>
+</div>
 <div class="sub" id="gmeta" style="text-align:center"></div>
 <div id="gbtxt"></div>
 <div id="gbed">
@@ -142,8 +147,12 @@ label.btn{display:inline-block}
 </div>
 <h3 style="margin:4px 0 0">Members</h3>
 <div id="gmem"></div>
+<button class="btn ghost" id="gadd">Add members</button>
+<button class="btn ghost" id="glv">Leave group</button>
+<button class="btn end" id="gdel">Delete group</button>
 <button class="btn ghost" id="gix">Close</button>
 </div></div>
+<div id="gam" hidden><div class="card2"><h3 style="margin:0">Add members</h3><div id="gal"></div><div class="acts"><button class="btn" id="gac">Add</button><button class="btn ghost" id="gax">Cancel</button></div></div></div>
 <div id="call" hidden>
 <video id="rv" autoplay playsinline></video>
 <video id="lv" autoplay playsinline muted></video>
@@ -162,7 +171,7 @@ const subtle=crypto.subtle,enc=new TextEncoder(),dec=new TextDecoder();
 const b64=u=>btoa(String.fromCharCode(...new Uint8Array(u)));
 const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 let me=null,peer=null,grp=null,users=[],groups=[],chan=null,gchan=null,rec=null,chunks=[],ct=0;
-let myPriv=null,skeys={},gkeys={},kerr="";
+let myPriv=null,skeys={},gkeys={},gkraw={},kerr="",pendingOpen=null;
 let pushTok=null,pushInit=false;
 let pc=null,ls=null,cp=null,cvid=false,pend=null,pendT=null,ringT=null,callCh=null,q=[];
 let rmuted=true,robs=null;
@@ -171,9 +180,18 @@ const TABS=["tChats","tReels","tComm","tMe"];
 const ICE={iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}]};
 let ice=ICE;
 function toast(t){const e=$("#toast");e.textContent=t;e.className="on";setTimeout(()=>e.className="",2500)}
+function errText(e){return (e&&e.message)?e.message:String(e)}
 function avInner(u){u=u||{username:"?"};return u.avatar_url?'<img src="'+esc(u.avatar_url)+'" alt="">':esc((u.username||"?")[0].toUpperCase())}
 function gAv(g){return g.avatar_url?'<img src="'+esc(g.avatar_url)+'" alt="">':'#'}
 function uinfo(id){return id==me.id?me:(users.find(u=>u.id==id)||{username:"?"})}
+function arm(b,label){
+  if(!b.dataset.arm){
+    b.dataset.arm=1;b.textContent="Tap again to confirm";
+    setTimeout(()=>{delete b.dataset.arm;b.textContent=label},3000);
+    return false;
+  }
+  delete b.dataset.arm;b.textContent=label;return true;
+}
 function fileOf(url){
   if(!url)return null;
   const i=url.indexOf("/media/");
@@ -208,6 +226,20 @@ async function loadIce(){
 }
 
 /* ---------- Push notifications ---------- */
+async function tryOpen(){
+  if(!pendingOpen||!me)return;
+  const d=pendingOpen;pendingOpen=null;
+  try{
+    if(d.type=="dm"){
+      let u=users.find(x=>String(x.id)==String(d.id));
+      if(!u){const r=await sb.from("profiles").select("*").eq("id",d.id).maybeSingle();u=r.data}
+      if(u)openChat(u);
+    }else if(d.type=="group"){
+      const g=groups.find(x=>String(x.id)==String(d.id));
+      if(g)openGroup(g);
+    }
+  }catch(e){}
+}
 async function setupPush(){
   const P=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.PushNotifications;
   if(!P)return;
@@ -225,6 +257,10 @@ async function setupPush(){
         }
       });
       await P.addListener("registrationError",()=>{});
+      await P.addListener("pushNotificationActionPerformed",a=>{
+        pendingOpen=(a&&a.notification&&a.notification.data)||null;
+        tryOpen();
+      });
       try{await P.createChannel({id:"messages",name:"Messages",importance:4,visibility:1})}catch(e){}
     }
     await P.register();
@@ -325,6 +361,7 @@ async function groupKey(g){
   const sk=await shared(pub);
   const [a,b]=g.wk.split(".");
   const raw=await subtle.decrypt({name:"AES-GCM",iv:unb64(a)},sk,unb64(b));
+  gkraw[g.id]=new Uint8Array(raw);
   return gkeys[g.id]=await subtle.importKey("raw",raw,{name:"AES-GCM"},false,["encrypt","decrypt"]);
 }
 
@@ -360,7 +397,7 @@ async function start(pw){
   }
   $("#auth").hidden=true;$("#app").hidden=false;
   $("#who").textContent="@"+me.username;drawMe();
-  await loadUsers();loadGroups();loadPosts();listen();listenCalls();loadIce();setupPush();
+  await loadUsers();await loadGroups();loadPosts();listen();listenCalls();loadIce();setupPush();tryOpen();
 }
 async function loadUsers(){
   const {data,error}=await sb.from("profiles").select("*").neq("id",me.id).order("username");
@@ -386,9 +423,9 @@ function squarePhoto(file){
       c.width=c.height=256;
       c.getContext("2d").drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,256,256);
       URL.revokeObjectURL(url);
-      c.toBlob(b=>b?res(b):rej(new Error("fail")),"image/jpeg",0.85);
+      c.toBlob(b=>b?res(b):rej(new Error("Could not convert the photo")),"image/jpeg",0.85);
     };
-    img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error("bad image"))};
+    img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error("This file is not a readable image"))};
     img.src=url;
   });
 }
@@ -400,14 +437,14 @@ $("#avfi").onchange=async e=>{
     const blob=await squarePhoto(f);
     const path=me.id+"/avatar-"+Date.now()+".jpg";
     const up=await sb.storage.from("media").upload(path,blob,{contentType:"image/jpeg"});
-    if(up.error)return toast(up.error.message);
+    if(up.error)return toast("Upload failed: "+up.error.message);
     const url=sb.storage.from("media").getPublicUrl(path).data.publicUrl;
     const old=me.avatar_url;
     const {error}=await sb.from("profiles").update({avatar_url:url}).eq("id",me.id);
     if(error)return toast(error.message);
     me.avatar_url=url;drawMe();toast("Photo updated");
     rmFile(old);
-  }catch(err){toast("Could not use this photo.")}
+  }catch(err){toast("Photo failed: "+errText(err))}
 };
 $("#avrm").onclick=async()=>{
   if(!me.avatar_url)return;
@@ -524,18 +561,24 @@ function drawGroupInfo(g){
   const own=g.owner==me.id;
   $("#gav").innerHTML=gAv(g);
   $("#gnm").textContent=g.name;
+  $("#gname").value=g.name;
   const o=uinfo(g.owner);
   let d="";
   try{d=new Date(g.created_at).toLocaleDateString(undefined,{year:"numeric",month:"long",day:"numeric"})}catch(e){}
   $("#gmeta").textContent="Created by @"+o.username+(own?" (you)":"")+(d?" on "+d:"");
   $("#gown").hidden=!own;
   $("#gar").hidden=!g.avatar_url;
+  $("#grn").hidden=!own;
   $("#gbed").hidden=!own;
   $("#gbtxt").hidden=own;
   $("#gbtxt").textContent=g.bio||"No description yet.";
   $("#gbio").value=g.bio||"";
   $("#gbioc").textContent=$("#gbio").value.length+"/200";
+  $("#gadd").hidden=!own;
+  $("#gdel").hidden=!own;
+  $("#glv").hidden=own;
   $("#tav").innerHTML=gAv(g);
+  $("#tn").textContent=g.name;
 }
 async function showGroupInfo(){
   const g=grp;if(!g)return;
@@ -544,10 +587,11 @@ async function showGroupInfo(){
   $("#gim").hidden=false;
   const {data}=await sb.from("group_members").select("user_id").eq("group_id",g.id);
   if(!grp||grp.id!=g.id)return;
+  const own=g.owner==me.id;
   const ids=(data||[]).map(x=>x.user_id);
   $("#gmem").innerHTML=ids.length?ids.map(id=>{
     const u=uinfo(id);
-    return '<div class="who" style="margin-bottom:6px"><div class="av s">'+avInner(u)+'</div><span>@'+esc(u.username)+(id==g.owner?' <span class="sub">(creator)</span>':'')+(id==me.id?' <span class="sub">(you)</span>':'')+'</span></div>';
+    return '<div class="who" style="margin-bottom:6px"><div class="av s">'+avInner(u)+'</div><span>@'+esc(u.username)+(id==g.owner?' <span class="sub">(creator)</span>':'')+(id==me.id?' <span class="sub">(you)</span>':'')+'</span>'+(own&&id!=me.id?'<button class="chip" data-rm="'+id+'" style="margin-left:auto">Remove</button>':'')+'</div>';
   }).join(""):'<p class="sub">No members found.</p>';
 }
 function setGroupField(g,patch){
@@ -563,6 +607,10 @@ async function updGroup(g,patch){
   if(!data||!data.length){toast("Only the creator can change this. Did you run the SQL step?");return false}
   return true;
 }
+function closeGroup(g){
+  $("#gim").hidden=true;$("#thread").hidden=true;peer=null;grp=null;ct++;
+  groups=groups.filter(x=>x.id!=g.id);drawGroups();
+}
 $("#gafi").onchange=async e=>{
   const f=e.target.files[0];e.target.value="";
   const g=grp;
@@ -572,13 +620,13 @@ $("#gafi").onchange=async e=>{
     const blob=await squarePhoto(f);
     const path=me.id+"/group-"+g.id+"-"+Date.now()+".jpg";
     const up=await sb.storage.from("media").upload(path,blob,{contentType:"image/jpeg"});
-    if(up.error)return toast(up.error.message);
+    if(up.error)return toast("Upload failed: "+up.error.message);
     const url=sb.storage.from("media").getPublicUrl(path).data.publicUrl;
     const old=g.avatar_url;
     if(!(await updGroup(g,{avatar_url:url}))){rmFile(url);return}
     setGroupField(g,{avatar_url:url});toast("Group photo updated");
     rmFile(old);
-  }catch(err){toast("Could not use this photo.")}
+  }catch(err){toast("Group photo failed: "+errText(err))}
 };
 $("#gar").onclick=async()=>{
   const g=grp;
@@ -588,6 +636,14 @@ $("#gar").onclick=async()=>{
   setGroupField(g,{avatar_url:null});toast("Group photo removed");
   rmFile(old);
 };
+$("#gns").onclick=async()=>{
+  const g=grp;
+  if(!g||g.owner!=me.id)return;
+  const v=$("#gname").value.trim().slice(0,40);
+  if(!v)return toast("Write a group name.");
+  if(!(await updGroup(g,{name:v})))return;
+  setGroupField(g,{name:v});toast("Name saved");
+};
 $("#gbio").oninput=()=>{$("#gbioc").textContent=$("#gbio").value.length+"/200"};
 $("#gbs").onclick=async()=>{
   const g=grp;
@@ -595,6 +651,71 @@ $("#gbs").onclick=async()=>{
   const v=$("#gbio").value.trim().slice(0,200);
   if(!(await updGroup(g,{bio:v})))return;
   setGroupField(g,{bio:v});toast("Description saved");
+};
+$("#gmem").onclick=async e=>{
+  const b=e.target.closest("[data-rm]");
+  const g=grp;
+  if(!b||!g||g.owner!=me.id)return;
+  if(!b.dataset.arm){
+    b.dataset.arm=1;b.textContent="Tap again";
+    setTimeout(()=>{delete b.dataset.arm;b.textContent="Remove"},3000);
+    return;
+  }
+  const r=await sb.from("group_members").delete().eq("group_id",g.id).eq("user_id",b.dataset.rm).select("user_id");
+  if(r.error)return toast(r.error.message);
+  if(!r.data||!r.data.length)return toast("Could not remove. Did you run the SQL step?");
+  toast("Member removed");showGroupInfo();
+};
+$("#gadd").onclick=async()=>{
+  const g=grp;
+  if(!g||g.owner!=me.id)return;
+  const {data}=await sb.from("group_members").select("user_id").eq("group_id",g.id);
+  const have=new Set((data||[]).map(x=>x.user_id));
+  const l=users.filter(u=>u.public_key&&!have.has(u.id));
+  $("#gal").innerHTML=l.length?l.map(u=>'<label class="row"><input type="checkbox" value="'+u.id+'" style="width:auto"><div class="av s">'+avInner(u)+'</div><span>@'+esc(u.username)+'</span></label>').join(""):'<p class="sub">Everyone who can be added is already in this group.</p>';
+  $("#gam").hidden=false;
+};
+$("#gax").onclick=()=>{$("#gam").hidden=true};
+$("#gac").onclick=async()=>{
+  const g=grp;
+  if(!g||g.owner!=me.id)return;
+  const ids=Array.from(document.querySelectorAll("#gal input:checked")).map(x=>x.value);
+  if(!ids.length)return toast("Pick at least one person.");
+  try{
+    const k=await groupKey(g);
+    const raw=gkraw[g.id];
+    if(!k||!raw)throw new Error("Cannot open the group key.");
+    const rows=[];
+    for(const id of ids){
+      const pub=await getPub(id);
+      if(!pub)throw new Error("Someone has no encryption key yet.");
+      const sk=await shared(pub),iv=crypto.getRandomValues(new Uint8Array(12));
+      const c=await subtle.encrypt({name:"AES-GCM",iv},sk,raw);
+      rows.push({group_id:g.id,user_id:id,wrapped_gk:b64(iv)+"."+b64(c)});
+    }
+    const r=await sb.from("group_members").insert(rows);
+    if(r.error)throw r.error;
+    $("#gam").hidden=true;toast("Members added");showGroupInfo();
+  }catch(err){toast(errText(err))}
+};
+$("#glv").onclick=async()=>{
+  const g=grp;
+  if(!g||g.owner==me.id)return;
+  if(!arm($("#glv"),"Leave group"))return;
+  const r=await sb.from("group_members").delete().eq("group_id",g.id).eq("user_id",me.id).select("user_id");
+  if(r.error)return toast(r.error.message);
+  if(!r.data||!r.data.length)return toast("Could not leave. Did you run the SQL step?");
+  toast("You left the group");closeGroup(g);
+};
+$("#gdel").onclick=async()=>{
+  const g=grp;
+  if(!g||g.owner!=me.id)return;
+  if(!arm($("#gdel"),"Delete group"))return;
+  const old=g.avatar_url;
+  const r=await sb.from("chat_groups").delete().eq("id",g.id).select("id");
+  if(r.error)return toast(r.error.message);
+  if(!r.data||!r.data.length)return toast("Could not delete. Did you run the SQL step?");
+  rmFile(old);toast("Group deleted");closeGroup(g);
 };
 $("#gix").onclick=()=>{$("#gim").hidden=true};
 $("#ng").onclick=()=>{
@@ -624,7 +745,7 @@ $("#gc").onclick=async()=>{
     const r=await sb.from("group_members").insert(rows.map(x=>({group_id:g.data.id,user_id:x.user_id,wrapped_gk:x.wrapped_gk})));
     if(r.error)throw r.error;
     $("#ngm").hidden=true;toast("Group created");loadGroups();
-  }catch(e){toast(e.message||"Could not create the group.")}
+  }catch(e){toast(errText(e)||"Could not create the group.")}
 };
 $("#groups").onclick=e=>{
   const r=e.target.closest("[data-gid]");
@@ -852,8 +973,8 @@ $("#out").onclick=async()=>{
   if(pushTok){try{await sb.from("push_tokens").delete().eq("token",pushTok)}catch(e){}}
   try{localStorage.removeItem("orbyt_pk_"+me.id)}catch(e){}
   await sb.auth.signOut();
-  me=null;peer=null;grp=null;myPriv=null;skeys={};gkeys={};groups=[];users=[];
-  $("#app").hidden=true;$("#thread").hidden=true;$("#gim").hidden=true;$("#auth").hidden=false;
+  me=null;peer=null;grp=null;myPriv=null;skeys={};gkeys={};gkraw={};groups=[];users=[];pendingOpen=null;
+  $("#app").hidden=true;$("#thread").hidden=true;$("#gim").hidden=true;$("#gam").hidden=true;$("#auth").hidden=false;
 };
 $("#q").oninput=drawUsers;
 $("#users").onclick=e=>{const r=e.target.closest(".row");if(r)openChat(users.find(u=>u.id==r.dataset.id))};
