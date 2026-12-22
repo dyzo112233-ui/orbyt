@@ -26,12 +26,17 @@ textarea{resize:none}
 .row{display:flex;gap:12px;align-items:center;padding:12px;background:var(--card);border:1px solid var(--ln);border-radius:14px;margin-bottom:8px;width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer}
 .av{width:40px;height:40px;border-radius:50%;background:var(--in);color:#fff;display:grid;place-items:center;font-weight:600;overflow:hidden;flex:none}
 .av img{width:100%;height:100%;object-fit:cover;display:block}
+.av.s{width:32px;height:32px;font-size:14px}
+.av.xs{width:24px;height:24px;font-size:11px}
+.who{display:flex;align-items:center;gap:8px}
 .post{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:12px;margin-bottom:8px}
+.post .who{margin-bottom:6px}
 .acts{display:flex;gap:8px;margin-top:10px}
 .chip{border:1px solid var(--ln);background:none;color:var(--tx);border-radius:14px;padding:4px 12px;font:inherit;font-size:14px;cursor:pointer}
 .chip.on{background:var(--co);border-color:var(--co);color:#fff}
 .cms{margin-top:10px;border-top:1px solid var(--ln);padding-top:8px}
-.cmt{margin-bottom:6px;font-size:15px}
+.cmt{margin-bottom:8px;font-size:15px}
+.cmt.who{align-items:flex-start}
 form.cf{display:flex;gap:8px;margin-top:8px}
 .sub{color:var(--mu);font-size:13px}
 nav{display:flex;border-top:1px solid var(--ln);background:var(--card);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -48,10 +53,12 @@ nav button.on{color:var(--in);font-weight:600;box-shadow:inset 0 2px 0 var(--in)
 .side .chip{background:#0007;color:#fff;border-color:#fff5;padding:8px 12px}
 .side .chip.on{background:var(--co);border-color:var(--co)}
 .info{position:absolute;left:12px;right:90px;bottom:24px;z-index:2;text-shadow:0 1px 3px #000}
+.info .who{margin-bottom:4px}
 #thread{position:fixed;inset:0;max-width:480px;margin:0 auto;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);z-index:5}
 #msgs{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
 .m{max-width:78%;padding:9px 13px;border-radius:16px;background:var(--card);border:1px solid var(--ln)}
 .m.me{align-self:flex-end;background:var(--in);color:#fff;border-color:var(--in)}
+.m .who{margin-bottom:2px}
 form.bar{display:flex;gap:6px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--ln);background:var(--card)}
 form.bar input{flex:1;min-width:0}
 label.btn{display:inline-block}
@@ -98,7 +105,7 @@ label.btn{display:inline-block}
 <div style="display:flex;flex-direction:column;align-items:center;gap:8px;margin-bottom:16px">
 <div class="av" id="myav" style="width:96px;height:96px;font-size:36px"></div>
 <h2 id="me"></h2>
-<label class="btn ghost sm" for="avfi">Change photo</label><input id="avfi" type="file" accept="image/*" hidden>
+<div style="display:flex;gap:8px"><label class="btn ghost sm" for="avfi">Change photo</label><input id="avfi" type="file" accept="image/*" hidden><button class="btn ghost sm" id="avrm" hidden>Remove photo</button></div>
 </div>
 <label class="sub" for="bio">About you</label>
 <textarea id="bio" maxlength="160" rows="3" placeholder="Write a short bio"></textarea>
@@ -146,12 +153,25 @@ const TABS=["tChats","tReels","tComm","tMe"];
 const ICE={iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}]};
 let ice=ICE;
 function toast(t){const e=$("#toast");e.textContent=t;e.className="on";setTimeout(()=>e.className="",2500)}
-function avInner(u){return u.avatar_url?'<img src="'+esc(u.avatar_url)+'" alt="">':esc(u.username[0].toUpperCase())}
+function avInner(u){u=u||{username:"?"};return u.avatar_url?'<img src="'+esc(u.avatar_url)+'" alt="">':esc((u.username||"?")[0].toUpperCase())}
+function uinfo(id){return id==me.id?me:(users.find(u=>u.id==id)||{username:"?"})}
+function fileOf(url){
+  if(!url)return null;
+  const i=url.indexOf("/media/");
+  if(i<0)return null;
+  try{return decodeURIComponent(url.slice(i+7).split("?")[0])}catch(e){return null}
+}
+async function rmFile(url){
+  const p=fileOf(url);
+  if(!p||!me||!p.startsWith(me.id+"/"))return;
+  try{await sb.storage.from("media").remove([p])}catch(e){}
+}
 function drawMe(){
   $("#myav").innerHTML=avInner(me);
   $("#me").textContent="@"+me.username;
   $("#bio").value=me.bio||"";
   $("#bioc").textContent=$("#bio").value.length+"/160";
+  $("#avrm").hidden=!me.avatar_url;
 }
 async function loadIce(){
   try{
@@ -363,10 +383,20 @@ $("#avfi").onchange=async e=>{
     const up=await sb.storage.from("media").upload(path,blob,{contentType:"image/jpeg"});
     if(up.error)return toast(up.error.message);
     const url=sb.storage.from("media").getPublicUrl(path).data.publicUrl;
+    const old=me.avatar_url;
     const {error}=await sb.from("profiles").update({avatar_url:url}).eq("id",me.id);
     if(error)return toast(error.message);
     me.avatar_url=url;drawMe();toast("Photo updated");
+    rmFile(old);
   }catch(err){toast("Could not use this photo.")}
+};
+$("#avrm").onclick=async()=>{
+  if(!me.avatar_url)return;
+  const old=me.avatar_url;
+  const {error}=await sb.from("profiles").update({avatar_url:null}).eq("id",me.id);
+  if(error)return toast(error.message);
+  me.avatar_url=null;drawMe();toast("Photo removed");
+  rmFile(old);
 };
 $("#bio").oninput=()=>{$("#bioc").textContent=$("#bio").value.length+"/160"};
 $("#bs").onclick=async()=>{
@@ -450,7 +480,12 @@ async function gbubble(m,k){
     if(!k){try{k=await groupKey(grp)}catch(e){k=null}}
     t=k?await decWith(k,t):"[Cannot decrypt this message]";
   }
-  if(m.sender!=me.id){const n=document.createElement("div");n.className="sub";n.textContent="@"+uname(m.sender);d.appendChild(n)}
+  if(m.sender!=me.id){
+    const u=uinfo(m.sender),n=document.createElement("div");
+    n.className="sub who";
+    n.innerHTML='<div class="av xs">'+avInner(u)+'</div><span>@'+esc(u.username)+'</span>';
+    d.appendChild(n);
+  }
   const s=document.createElement("div");s.textContent=t;d.appendChild(s);
   $("#msgs").appendChild(d);$("#msgs").scrollTop=1e9;
 }
@@ -468,7 +503,7 @@ async function openGroup(g){
 $("#ng").onclick=()=>{
   $("#gn").value="";
   const l=users.filter(u=>u.public_key);
-  $("#gl").innerHTML=l.length?l.map(u=>'<label class="row"><input type="checkbox" value="'+u.id+'" style="width:auto"><span>@'+esc(u.username)+'</span></label>').join(""):'<p class="sub">No one has an encryption key yet. Ask friends to log in on this new version.</p>';
+  $("#gl").innerHTML=l.length?l.map(u=>'<label class="row"><input type="checkbox" value="'+u.id+'" style="width:auto"><div class="av s">'+avInner(u)+'</div><span>@'+esc(u.username)+'</span></label>').join(""):'<p class="sub">No one has an encryption key yet. Ask friends to log in on this new version.</p>';
   $("#ngm").hidden=false;
 };
 $("#gx").onclick=()=>{$("#ngm").hidden=true};
@@ -501,19 +536,19 @@ $("#groups").onclick=e=>{
 
 /* ---------- Posts ---------- */
 async function loadPosts(){
-  const {data,error}=await sb.from("posts").select("*, profiles(username), likes(user_id), comments(id)").eq("community",$("#cm").value).order("created_at",{ascending:false}).limit(50);
+  const {data,error}=await sb.from("posts").select("*, profiles(username,avatar_url), likes(user_id), comments(id)").eq("community",$("#cm").value).order("created_at",{ascending:false}).limit(50);
   if(error)return toast(error.message);
   const cm={};
   for(const id of open){
     if(data.some(p=>String(p.id)==id)){
-      const r=await sb.from("comments").select("*, profiles(username)").eq("post_id",id).order("created_at");
+      const r=await sb.from("comments").select("*, profiles(username,avatar_url)").eq("post_id",id).order("created_at");
       cm[id]=r.data||[];
     }
   }
   $("#posts").innerHTML=data.length?data.map(p=>{
     const liked=p.likes.some(l=>l.user_id==me.id);
-    let h='<div class="post"><div class="sub">@'+esc(p.profiles?p.profiles.username:"?")+'</div>'+esc(p.body)+'<div class="acts"><button class="chip'+(liked?' on':'')+'" data-like="'+p.id+'" data-liked="'+(liked?1:0)+'">'+(liked?'Liked ':'Like ')+p.likes.length+'</button><button class="chip" data-cm="'+p.id+'">Comments '+p.comments.length+'</button></div>';
-    if(cm[p.id])h+='<div class="cms">'+cm[p.id].map(c=>'<div class="cmt"><span class="sub">@'+esc(c.profiles?c.profiles.username:"?")+'</span> '+esc(c.body)+'</div>').join("")+'<form class="cf" data-post="'+p.id+'"><input placeholder="Write a comment" autocomplete="off"><button class="btn sm">Send</button></form></div>';
+    let h='<div class="post"><div class="who"><div class="av xs">'+avInner(p.profiles)+'</div><span class="sub">@'+esc(p.profiles?p.profiles.username:"?")+'</span></div>'+esc(p.body)+'<div class="acts"><button class="chip'+(liked?' on':'')+'" data-like="'+p.id+'" data-liked="'+(liked?1:0)+'">'+(liked?'Liked ':'Like ')+p.likes.length+'</button><button class="chip" data-cm="'+p.id+'">Comments '+p.comments.length+'</button></div>';
+    if(cm[p.id])h+='<div class="cms">'+cm[p.id].map(c=>'<div class="cmt who"><div class="av xs">'+avInner(c.profiles)+'</div><div><span class="sub">@'+esc(c.profiles?c.profiles.username:"?")+'</span> '+esc(c.body)+'</div></div>').join("")+'<form class="cf" data-post="'+p.id+'"><input placeholder="Write a comment" autocomplete="off"><button class="btn sm">Send</button></form></div>';
     return h+'</div>';
   }).join(""):'<p class="sub">No posts yet. Write the first one.</p>';
 }
@@ -524,13 +559,13 @@ function syncSnd(){
   document.querySelectorAll("#reels [data-snd]").forEach(b=>b.textContent=rmuted?"Sound off":"Sound on");
 }
 async function loadReels(){
-  const {data,error}=await sb.from("reels").select("*, profiles(username), reel_likes(user_id)").order("created_at",{ascending:false}).limit(30);
+  const {data,error}=await sb.from("reels").select("*, profiles(username,avatar_url), reel_likes(user_id)").order("created_at",{ascending:false}).limit(30);
   if(error)return toast(error.message);
   if(robs)robs.disconnect();
   const box=$("#reels");
   box.innerHTML=data.length?data.map(r=>{
     const liked=r.reel_likes.some(l=>l.user_id==me.id);
-    return '<div class="rl" data-id="'+r.id+'"><video src="'+esc(r.video_url)+'" '+(rmuted?'muted ':'')+'loop playsinline preload="metadata"></video><div class="side"><button class="chip'+(liked?' on':'')+'" data-rlike="'+r.id+'" data-liked="'+(liked?1:0)+'" data-n="'+r.reel_likes.length+'">'+(liked?'Liked ':'Like ')+r.reel_likes.length+'</button><button class="chip" data-snd="1">'+(rmuted?'Sound off':'Sound on')+'</button>'+(r.author==me.id?'<button class="chip" data-rdel="'+r.id+'">Delete</button>':'')+'</div><div class="info"><b>@'+esc(r.profiles?r.profiles.username:"?")+'</b><div>'+esc(r.caption)+'</div></div></div>';
+    return '<div class="rl" data-id="'+r.id+'"><video src="'+esc(r.video_url)+'" '+(rmuted?'muted ':'')+'loop playsinline preload="metadata"></video><div class="side"><button class="chip'+(liked?' on':'')+'" data-rlike="'+r.id+'" data-liked="'+(liked?1:0)+'" data-n="'+r.reel_likes.length+'">'+(liked?'Liked ':'Like ')+r.reel_likes.length+'</button><button class="chip" data-snd="1">'+(rmuted?'Sound off':'Sound on')+'</button>'+(r.author==me.id?'<button class="chip" data-rdel="'+r.id+'">Delete</button>':'')+'</div><div class="info"><div class="who"><div class="av s">'+avInner(r.profiles)+'</div><b>@'+esc(r.profiles?r.profiles.username:"?")+'</b></div><div>'+esc(r.caption)+'</div></div></div>';
   }).join(""):'<div style="height:100%;display:grid;place-items:center;color:#fff;padding:24px;text-align:center">No reels yet. Upload the first one.</div>';
   robs=new IntersectionObserver(es=>es.forEach(en=>{
     const v=en.target.querySelector("video");if(!v)return;
@@ -577,9 +612,11 @@ $("#reels").onclick=async e=>{
       setTimeout(()=>{delete d.dataset.arm;d.textContent="Delete"},3000);
       return;
     }
+    const el=d.closest(".rl"),vurl=el.querySelector("video").getAttribute("src");
     const r=await sb.from("reels").delete().eq("id",d.dataset.rdel);
     if(r.error)return toast(r.error.message);
-    const el=d.closest(".rl");if(robs)robs.unobserve(el);el.remove();
+    if(robs)robs.unobserve(el);el.remove();
+    rmFile(vurl);
     return;
   }
   if(e.target.tagName=="VIDEO"){
